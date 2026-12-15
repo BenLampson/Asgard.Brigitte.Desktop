@@ -7,6 +7,34 @@ namespace Asgard.Brigitte.Desktop.Tests;
 /// <summary>验证用户看到的数据只来自已提交的线上同步，覆盖中断、校验失败和账号切换。</summary>
 public sealed class WorkspaceSyncTests
 {
+    [Fact]
+    public void Following_is_account_scoped_and_filters_cached_data_before_reconnect()
+    {
+        using var fixture = new SyncTestWorkspace();
+        var db = fixture.Database;
+        var reader = new LocalWorkspaceReader(db);
+        var p = SyncProtocol.Row("project", "p", new Project { Id = "p", Name = "P" });
+        var q = SyncProtocol.Row("projectOption", "q", new Project { Id = "q", Name = "Q" });
+        fixture.Replace(p, q, Bug("old"));
+        fixture.Replace(p, q, Bug("new"));
+        Assert.Null(db.FollowedProjects);
+        Assert.NotEmpty(db.Notices());
+        db.SetFollowedProjects([]);
+        Assert.Empty(reader.Projects());
+        Assert.Empty(reader.Bugs());
+        Assert.Empty(db.Notices());
+        Assert.Equal(["p", "q"], db.ProjectOptions().Select(x => x.Id));
+        db.SetFollowedProjects(["p"]);
+        Assert.Single(reader.Bugs());
+        Assert.False(db.Follows("q"));
+        db.OpenAccount("other");
+        Assert.Null(db.FollowedProjects);
+        db.OpenAccount("test");
+        Assert.Equal("p", Assert.Single(db.FollowedProjects!));
+        fixture.Replace(p, Bug("new"));
+        db.SetFollowedProjects(null);
+        Assert.True(db.Follows("future"));
+    }
     /// <summary>在线附件计数只反映已提交的同步投影。</summary>
     [Fact]
     public void Attachment_counts_follow_committed_online_metadata()

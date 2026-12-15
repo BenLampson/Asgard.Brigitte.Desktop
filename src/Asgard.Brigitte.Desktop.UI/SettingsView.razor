@@ -9,7 +9,8 @@
                 <div class="settings-nav-group">
                     <div class="settings-nav-caption">@ClientText.T(group.Label)</div>
                     @foreach (var item in group.Items) {
-                        <button type="button" class="settings-nav-item @(_section == item.Id ? "selected" : "")" aria-current="@(_section == item.Id ? "page" : null)" @onclick="() => SelectSection(item.Id)">
+                        if (item.Id == "following" && !Host.SupportsProjectFollowing) continue;
+                        <button id="settings-@item.Id" type="button" class="settings-nav-item @(_section == item.Id ? "selected" : "")" aria-current="@(_section == item.Id ? "page" : null)" @onclick="() => SelectSection(item.Id)">
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="@item.Icon" /></svg><span>@ClientText.T(item.Label)</span>
                         </button>
                     }
@@ -51,6 +52,23 @@
                     </div>
                     <small>@ClientText.T("主题偏好保存在此设备，可随时更改。")</small>
                 </fieldset>
+            } else if (_section == "following" && Host.SupportsProjectFollowing) {
+                var options = Host.ProjectOptions();
+                var followed = Host.FollowedProjects;
+                <div class="following" @key="_resetVersion">
+                    <label class="follow-row">
+                        <input id="follow-all" type="checkbox" checked="@(followed is null)" @onchange="e => Save(() => Host.SetFollowedProjects(e.Value is true ? null : []))" />
+                        <strong>@ClientText.T("关注全部项目")</strong>
+                        <small>@ClientText.T("含今后加入的项目")</small>
+                    </label>
+                    <input type="search" placeholder="@ClientText.T("搜索项目")" aria-label="@ClientText.T("搜索项目")" @bind="_search" @bind:event="oninput" />
+                    @foreach (var project in options.Where(p => p.Name.Contains(_search, StringComparison.OrdinalIgnoreCase) || p.Code.Contains(_search, StringComparison.OrdinalIgnoreCase))) {
+                        <label class="follow-row" @key="project.Id" title="@project.Id">
+                            <input id="follow-project-@project.Id" type="checkbox" checked="@(followed?.Contains(project.Id) ?? true)" @onchange="e => ToggleProject(options, project.Id, e.Value is true)" />
+                            <span>@project.Name</span><small>@project.Code</small>
+                        </label>
+                    }
+                </div>
             } else if (_section == "lanes") {
                 <LanePreferences Embedded="true" />
             } else if (_section == "notifications") {
@@ -80,6 +98,7 @@
             new("general", "常规", "设备偏好", "语言和窗口行为，按你的习惯设置。", "M4 7h16M4 12h16M4 17h16"),
             new("appearance", "外观", "设备偏好", "选择适合你的界面主题，所有窗口即时生效。", "M12 3a9 9 0 1 0 0 18 2 2 0 0 0 2-2c0-.5-.2-1-.5-1.4-.4-.5 0-1.3.7-1.3H17a4 4 0 0 0 4-4A9 9 0 0 0 12 3ZM7.5 11h.01M10 7.5h.01M15 7.5h.01")]),
         new("工作区", [
+            new("following", "我关注的项目", "工作区偏好", "仅显示、同步和提醒已关注的项目。取消全选后可逐个勾选。", "M12 3l3 6 6 1-4.5 4.5 1 6L12 18l-5.5 2.5 1-6L3 10l6-1z"),
             new("lanes", "看板泳道", "工作区偏好", "为每个项目整理看板泳道的显示顺序。", "M4 4h16v16H4zM9 4v16M15 4v16"),
             new("notifications", "提醒", "工作区偏好", "管理此设备上当前账号的弹窗和系统通知。", "M6 17h12l-1.5-2V10a4.5 4.5 0 1 0-9 0v5L6 17ZM10 20h4")]),
         new("应用", [new("updates", "应用更新", "应用", "查看当前版本并检查可用更新。", "M20 7v5h-5M4 17v-5h5M5.5 9a7 7 0 0 1 12-2L20 12M4 12l2.5 5a7 7 0 0 0 12-2")])
@@ -87,6 +106,13 @@
     private static readonly (string Id, string Label)[] Themes = [("system", "跟随系统"), ("light", "白天"), ("dark", "晚间")];
     private string _section = "general", _error = "", _message = "修改后自动保存。";
     private int _resetVersion;
+    private string _search = "";
+    private void ToggleProject(IReadOnlyList<Project> options, string id, bool enabled)
+    {
+        var ids = Host.FollowedProjects?.ToHashSet() ?? options.Select(p => p.Id).ToHashSet();
+        if (enabled) ids.Add(id); else ids.Remove(id);
+        Save(() => Host.SetFollowedProjects(ids.ToArray()));
+    }
     private SettingsItem Current => Groups.SelectMany(group => group.Items).First(item => item.Id == _section);
     protected override void OnInitialized() { Host.StatusChanged += Refresh; Host.Changed += Refresh; }
     private void SelectSection(string section) { _section = section; _error = ""; _message = "修改后自动保存。"; }

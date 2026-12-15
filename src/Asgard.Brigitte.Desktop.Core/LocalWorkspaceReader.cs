@@ -7,8 +7,9 @@ public sealed class LocalWorkspaceReader(LocalWorkspaceDatabase database, Standa
     private List<T> Read<T>(string kind) => session?.IsLocal == true
         ? (standalone ?? throw new InvalidOperationException(ClientText.T("本机工作区尚未打开。"))).Read<T>(kind)
         : database.Read<T>(kind);
-    public List<Project> Projects() => Read<Project>("project").OrderBy(x => x.Name).ToList();
-    public List<Bug> Bugs(string? project = null) => Read<Bug>("bug").Where(x => project is null || x.ProjectId == project)
+    private bool Visible(string id) => session?.IsLocal == true || database.Follows(id);
+    public List<Project> Projects() => Read<Project>("project").Where(x => Visible(x.Id)).OrderBy(x => x.Name).ToList();
+    public List<Bug> Bugs(string? project = null) => Read<Bug>("bug").Where(x => Visible(x.ProjectId) && (project is null || x.ProjectId == project))
         .Select(x => { x.Status = BugDisplay.CurrentStatus(x.Status); return x; })
         .OrderByDescending(x => x.CreateTime).ThenByDescending(x => x.Id).ToList();
     /// <summary>一次读取附件元数据并按 BUG 统计，不加载附件正文。</summary>

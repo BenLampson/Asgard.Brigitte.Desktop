@@ -15,6 +15,19 @@ public sealed class DesktopRealtime : IWorkspaceSync, IDisposable
     private readonly ConcurrentDictionary<string, TaskCompletionSource> _receipts = new();
     private Task? _running;
     private HubConnection? _connection;
+    private volatile CancellationTokenSource? _stream;
+    private long _resumeAfter;
+    public IReadOnlySet<string>? FollowedProjects => _database.FollowedProjects;
+    public List<Project> ProjectOptions() => _database.ProjectOptions();
+    public void SetFollowedProjects(string[]? ids)
+    {
+        _database.SetFollowedProjects(ids);
+        Interlocked.Exchange(ref _resumeAfter, Environment.TickCount64 + 500);
+        _connected = false;
+        try { _stream?.Cancel(); }
+        catch (ObjectDisposedException) { /* 已进入下一次连接。 */ }
+        Changed?.Invoke();
+    }
     private long _identity = -1;
     private volatile bool _connected;
     public event Action? Changed;
@@ -49,7 +62,11 @@ public sealed class DesktopRealtime : IWorkspaceSync, IDisposable
         if (!_session.IsAuthenticated || _session.IdentityVersion != _identity) return;
         Changed?.Invoke();
         foreach (var receipt in commit.Receipts) if (_receipts.TryRemove(receipt, out var waiting)) waiting.TrySetResult();
-        if (!commit.Replay && commit.Notices.Count > 0) Notification?.Invoke(commit.Notices);
+        if (!commit.Replay && commit.Notices.Count > 0)
+        {
+            var notices = commit.Notices.Where(n => _database.Follows(n.ProjectId)).ToArray();
+            if (notices.Length > 0) Notification?.Invoke(notices);
+        }
     }
     /// <summary>成功命令只请求 WS 同步屏障；断线时保留等待，重连后只重发屏障，绝不重发命令。</summary>
     public async Task ConfirmAsync(CancellationToken token = default)
@@ -80,11 +97,15 @@ public sealed class DesktopRealtime : IWorkspaceSync, IDisposable
             { SetStatus("未登录"); try { await Task.Delay(500, stopping); } catch (OperationCanceledException) { return; } continue; }
             var identity = _session.IdentityVersion; _identity = identity;
             using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stopping);
+            _stream = lifetime;
             void SessionChanged() { if (!_session.IsAuthenticated || identity != _session.IdentityVersion) lifetime.Cancel(); }
             _session.Changed += SessionChanged;
             var failure = "";
             try
             {
+                // 连续勾选时合并重连，避免每次点击都上传一遍本地清单。
+                var remaining = Interlocked.Read(ref _resumeAfter) - Environment.TickCount64;
+                if (remaining > 0) await Task.Delay(TimeSpan.FromMilliseconds(remaining), lifetime.Token);
                 _database.OpenAccount(_options.ApiBaseUrl.TrimEnd('/') + "\n" + _options.TenantId + "\n" + _session.SubjectId);
                 SetStatus("正在连接工作区"); HasManifest = false;
                 await using var connection = new HubConnectionBuilder().WithUrl(new Uri(new Uri(_options.ApiBaseUrl), "api/brigitte/sync"), o =>
@@ -95,6 +116,12 @@ public sealed class DesktopRealtime : IWorkspaceSync, IDisposable
                 }).Build();
                 _connection = connection;
                 await connection.StartAsync(lifetime.Token);
+                if (FollowedProjects is { } followed)
+                {
+                    await connection.InvokeAsync("FollowProjects", Array.Empty<string>(), lifetime.Token);
+                    foreach (var chunk in followed.Chunk(64))
+                        await connection.InvokeAsync("FollowProjects", chunk, lifetime.Token);
+                }
                 foreach (var chunk in _database.Manifest().Chunk(64)) await connection.InvokeAsync("Manifest", SyncProtocol.Version, chunk, lifetime.Token);
                 // 即使空库也校验协议版本。
                 await connection.InvokeAsync("Manifest", SyncProtocol.Version, Array.Empty<SyncStamp>(), lifetime.Token);
@@ -102,7 +129,7 @@ public sealed class DesktopRealtime : IWorkspaceSync, IDisposable
                 var first = true;
                 await foreach (var frame in connection.StreamAsync<SyncFrame>("Synchronize", lifetime.Token))
                 {
-                    if (!_session.IsAuthenticated || identity != _session.IdentityVersion) break;
+                    if (lifetime.IsCancellationRequested || !_session.IsAuthenticated || identity != _session.IdentityVersion) break;
                     _database.Apply(frame);
                     if (frame.Phase == "begin") HasManifest = true;
                     if (frame.Phase == "denied") { SetStatus("访问权限已失效，请重新登录"); await _session.InvalidateAsync(_session.Version); break; }
@@ -129,6 +156,7 @@ public sealed class DesktopRealtime : IWorkspaceSync, IDisposable
                 };
             }
             finally { _connected = false; _connection = null; HasManifest = false; _database.AbortBatch(); _session.Changed -= SessionChanged; }
+            if (lifetime.IsCancellationRequested) continue;
             SetStatus(_session.IsAuthenticated ? failure.Length > 0 ? failure : "正在重新连接工作区" : "未登录");
             try { await Task.Delay(3000, stopping); } catch (OperationCanceledException) { return; }
         }

@@ -4,6 +4,11 @@ namespace Asgard.Brigitte.Desktop.Tests;
 /// <summary>组件渲染测试的原生能力边界，不操作用户剪贴板或文件。</summary>
 internal sealed class RenderHost(string theme) : IClientHost
 {
+    public LocalWorkspaceDatabase? FollowingDatabase { get; init; }
+    public bool SupportsProjectFollowing => FollowingDatabase is not null;
+    public IReadOnlySet<string>? FollowedProjects => FollowingDatabase?.FollowedProjects;
+    public IReadOnlyList<Core.Models.Project> ProjectOptions() => FollowingDatabase?.ProjectOptions() ?? [];
+    public void SetFollowedProjects(string[]? ids) => FollowingDatabase!.SetFollowedProjects(ids);
     public string ThemePreference => theme;
     public string Theme => theme;
     public string LanguagePreference { get; private set; } = "system";

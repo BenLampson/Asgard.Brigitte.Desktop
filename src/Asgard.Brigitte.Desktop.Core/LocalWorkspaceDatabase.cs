@@ -1,4 +1,5 @@
 using Asgard.Brigitte.Sync;
+using System.Collections.Frozen;
 using Microsoft.Data.Sqlite;
 
 namespace Asgard.Brigitte.Desktop.Core;
@@ -16,6 +17,26 @@ public sealed partial class LocalWorkspaceDatabase(string directory, Notificatio
     public int Received { get { lock (_gate) return _received; } }
     public int Total { get { lock (_gate) return _batch?.Total ?? _received; } }
     public event Action<SyncCommit>? Committed;
+    public IReadOnlySet<string>? FollowedProjects { get; private set; }
+    public bool Follows(string? id) => FollowedProjects is not { } ids || (id is not null && ids.Contains(id));
+    public List<Project> ProjectOptions()
+    {
+        lock (_gate)
+            return Ready ? Read<Project>("project").Concat(Read<Project>("projectOption")).OrderBy(p => p.Name).ToList() : [];
+    }
+    public void SetFollowedProjects(IEnumerable<string>? ids)
+    {
+        lock (_gate)
+        {
+            if (!Ready) throw new InvalidOperationException(ClientText.T("工作区正在同步，请稍候。"));
+            var next = ids?.ToFrozenSet(StringComparer.Ordinal);
+            using var cmd = Connection.CreateCommand();
+            cmd.CommandText = "INSERT OR REPLACE INTO metadata(key,value) VALUES('followedProjects',$ids)";
+            cmd.Parameters.AddWithValue("$ids", JsonSerializer.Serialize(next));
+            cmd.ExecuteNonQuery();
+            FollowedProjects = next;
+        }
+    }
     private SqliteConnection Connection => _connection ?? throw new InvalidOperationException(ClientText.T("工作区尚未连接，请等待同步。"));
 
     /// <summary>按服务地址、租户与已验证用户隔离数据库；重新启动必须经服务端对账才能开放工作区。</summary>
@@ -41,12 +62,15 @@ public sealed partial class LocalWorkspaceDatabase(string directory, Notificatio
             }
             // 兼容旧客户端留下的已读标记，升级后不再保留这些通知行。
             Execute("DELETE FROM notices WHERE seen<>0");
+            using var preferences = Connection.CreateCommand();
+            preferences.CommandText = "SELECT value FROM metadata WHERE key='followedProjects'";
+            FollowedProjects = JsonSerializer.Deserialize<string[]>(preferences.ExecuteScalar() as string ?? "null")?.ToFrozenSet(StringComparer.Ordinal);
             _account = account;
         }
     }
     public void Close()
     {
-        lock (_gate) { _connection?.Dispose(); _connection = null; _account = null; _batch = null; _received = 0; Ready = false; }
+        lock (_gate) { _connection?.Dispose(); _connection = null; _account = null; FollowedProjects = null; _batch = null; _received = 0; Ready = false; }
     }
     public SyncStamp[] Manifest()
     {

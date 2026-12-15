@@ -28,6 +28,15 @@ public sealed partial class DesktopHost
     public void DismissNotification() { _visibleNotices = []; _notificationView = null; StatusChanged?.Invoke(); }
     /// <summary>与同步数据库使用相同的服务、租户、已验证用户边界。</summary>
     private string NotificationAccount => _options.ApiBaseUrl.TrimEnd('/') + "\n" + _options.TenantId + "\n" + _session.SubjectId;
+    public bool SupportsProjectFollowing => _session.IsAuthenticated && !_session.IsLocal && _realtime.Ready;
+    public IReadOnlySet<string>? FollowedProjects => _realtime.FollowedProjects;
+    public IReadOnlyList<Core.Models.Project> ProjectOptions() => _realtime.ProjectOptions();
+    public void SetFollowedProjects(string[]? ids)
+    {
+        if (!SupportsProjectFollowing) return;
+        _realtime.SetFollowedProjects(ids);
+        RefreshFilteredNotices();
+    }
     public NotificationRule GetNotificationRule(string? projectId = null) => _notificationPreferences.Get(NotificationAccount, projectId);
     public bool HasNotificationOverride(string projectId) => _notificationPreferences.HasOverride(NotificationAccount, projectId);
     /// <summary>规则立即作用于等待合并、正在显示的提示和未读列表。</summary>
@@ -35,6 +44,10 @@ public sealed partial class DesktopHost
     {
         if (!_session.IsAuthenticated) return;
         _notificationPreferences.Set(NotificationAccount, projectId, rule);
+        RefreshFilteredNotices();
+    }
+    private void RefreshFilteredNotices()
+    {
         var current = RecentChanges.ToDictionary(item => item.Id, StringComparer.Ordinal);
         for (var i = _pendingNotices.Count - 1; i >= 0; i--)
             if (current.TryGetValue(_pendingNotices[i].Id, out var filtered)) _pendingNotices[i] = filtered;

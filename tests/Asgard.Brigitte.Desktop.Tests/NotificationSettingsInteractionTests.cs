@@ -11,6 +11,32 @@ namespace Asgard.Brigitte.Desktop.Tests;
 /// <summary>从真实 Razor 事件验证“默认静默，只提醒关注项目”工作流和保存失败恢复。</summary>
 public sealed class NotificationSettingsInteractionTests
 {
+    [Fact]
+    public async Task Following_switches_between_all_none_and_selected_projects()
+    {
+        using var local = new SyncTestWorkspace();
+        local.Replace(SyncProtocol.Row("project", "p", new { id = "p", name = "P" }),
+            SyncProtocol.Row("project", "q", new { id = "q", name = "Q" }));
+        var host = new RenderHost("dark") { FollowingDatabase = local.Database };
+        using var provider = new ServiceCollection().AddLogging().AddSingleton<IClientHost>(host).BuildServiceProvider();
+        await using var renderer = new NotificationSettingsTestRenderer(provider);
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            await renderer.MountAsync(typeof(SettingsView));
+            await renderer.ClickAsync("settings-following");
+            Assert.True(renderer.IsChecked("follow-all"));
+            await renderer.ChangeAsync("follow-project-p", false);
+            Assert.Equal("q", Assert.Single(host.FollowedProjects!));
+            Assert.False(renderer.IsChecked("follow-all"));
+            await renderer.ChangeAsync("follow-project-q", false);
+            Assert.Empty(host.FollowedProjects!);
+            await renderer.ChangeAsync("follow-all", true);
+            Assert.Null(host.FollowedProjects);
+            Assert.True(renderer.IsChecked("follow-project-p"));
+            await renderer.ChangeAsync("follow-all", false);
+            Assert.False(renderer.IsChecked("follow-project-q"));
+        });
+    }
     /// <summary>测试只使用临时 SQLite 和虚构身份，不进行网络访问。</summary>
     [Fact]
     public async Task Project_controls_save_status_rules_restore_inheritance_and_recover_from_write_failure()

@@ -13,6 +13,11 @@ public interface IClientHost
     /// <summary>主窗口关闭时继续询问、最小化托盘或退出程序。</summary>
     string CloseBehavior => "ask";
     void SetCloseBehavior(string behavior) { }
+    /// <summary>在线工作区的关注范围。null 表示全部，空集合表示不关注任何项目。</summary>
+    bool SupportsProjectFollowing => false;
+    IReadOnlySet<string>? FollowedProjects => null;
+    IReadOnlyList<Core.Models.Project> ProjectOptions() => [];
+    void SetFollowedProjects(string[]? ids) { }
     /// <summary>提醒偏好只保存在本机，项目未覆盖时继承当前账号的默认规则。</summary>
     NotificationRule GetNotificationRule(string? projectId = null) => new();
     bool HasNotificationOverride(string projectId) => false;

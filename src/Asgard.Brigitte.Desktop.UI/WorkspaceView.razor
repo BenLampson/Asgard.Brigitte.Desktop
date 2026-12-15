@@ -58,6 +58,13 @@
 @if (_toast != "") { <div class="toast" role="status">@_toast</div> }
 @if (_busy && _bugs.Count == 0) { <div class="center">@ClientText.T("正在加载…")</div> }
 else if (Workspace.Projects.Count == 0 && _error != "") { <div class="center">@ClientText.T("项目加载失败，请点击“刷新”重试。")</div> }
+else if (Workspace.Projects.Count == 0 && Host.SupportsProjectFollowing && Host.FollowedProjects is not null) {
+<section class="workspace-empty"><div class="workspace-empty-content"><Brand />
+<h2>@ClientText.T("我关注的项目")</h2>
+<p>@ClientText.T("请在设置中选择要关注的项目。")</p>
+<button class="primary" @onclick="() => Host.OpenAsync(new(DesktopViewKind.Settings), View)">@ClientText.T("设置")</button>
+</div></section>
+}
 else if (Workspace.Projects.Count == 0) {
 <section class="workspace-empty" aria-labelledby="workspace-empty-title">
 <div class="workspace-empty-content"><Brand /><h2 id="workspace-empty-title">@(CanCreateProject ? ClientText.T("从你的第一个项目开始") : ClientText.T("暂无项目"))</h2><p>@if(CanCreateProject) { @ClientText.T("创建自己的项目，开始记录和处理 BUG。")@if (!Session.IsLocal) { <br />@ClientText.T("已有团队？通过邀请链接加入他们。") } } else { @ClientText.T("请通过邀请链接加入项目，或联系租户管理员。") }</p><div class="actions">@if(CanCreateProject) { <button class="primary" disabled="@(!Host.CanWrite)" @onclick="() => Host.OpenAsync(new(DesktopViewKind.ProjectCreate), View)">@ClientText.T("创建项目")</button> }@if (!Session.IsLocal) { <button disabled="@(!Host.CanWrite)" @onclick="() => Host.OpenAsync(new(DesktopViewKind.JoinProject), View)">@ClientText.T("通过邀请加入")</button> }</div></div>

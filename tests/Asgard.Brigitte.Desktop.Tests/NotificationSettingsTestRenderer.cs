@@ -16,9 +16,9 @@ internal sealed class NotificationSettingsTestRenderer(IServiceProvider services
     protected override Task UpdateDisplayAsync(in RenderBatch batch) => Task.CompletedTask;
 
     /// <summary>通过框架激活组件以注入原生能力、会话和工作区。</summary>
-    internal async Task MountAsync()
+    internal async Task MountAsync(Type? componentType = null)
     {
-        _componentId = AssignRootComponentId(InstantiateComponent(typeof(NotificationPreferences)));
+        _componentId = AssignRootComponentId(InstantiateComponent(componentType ?? typeof(NotificationPreferences)));
         await RenderRootComponentAsync(_componentId, ParameterView.Empty);
     }
 

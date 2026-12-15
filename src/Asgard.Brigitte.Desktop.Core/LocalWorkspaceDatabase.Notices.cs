@@ -53,6 +53,7 @@ public sealed partial class LocalWorkspaceDatabase
     /// <summary>按当前规则逐项重建合并动态；规则修改后不能泄露已关闭的类别。</summary>
     private SyncNotice? FilterNotice(SyncNotice notice, bool hasMetadata)
     {
+        if (!Follows(notice.ProjectId)) return null;
         if (noticePreferences is null || _account is null) return notice;
         if (notice.Parts is { Length: > 0 } && notice.Subject is not null)
         {
