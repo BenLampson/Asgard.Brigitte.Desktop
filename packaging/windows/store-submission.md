@@ -1,5 +1,13 @@
 # Microsoft Store submission for Asgard Brigitte
 
+## December 15, 2026 — 1.0.25 submitted
+
+[Version 1.0.25](https://github.com/BenLampson/Asgard.Brigitte.Desktop/tree/v1.0.25) adds **Settings → Projects I follow** for online workspaces. The default includes future projects. Custom selections apply to the current account on this device. Unfollowed projects retain only their picker entry.
+
+Partner Center reports Submission 25 (`1152921505702716450`) is in certification, with publishing set to start on approval. English and Simplified Chinese release notes were saved and earlier packages retained. Store availability and installation of the Store-signed upgrade have yet to be verified.
+
+The x64 MSIX `1.0.25.0` has SHA-256 `75e5e5deb5a314ae1a4eba637408628886ffd7ce8fdaca918dee17bd8ced7484`. All 317 local desktop tests and [CI](https://github.com/BenLampson/Asgard.Brigitte.Desktop/actions/runs/49503929532) passed.
+
 ## November 15, 2026 — 1.0.24 submitted
 
 Version `1.0.24.0` updates the individual and batch repair prompts in local workspaces. When recommending a blocked status, the AI is asked to identify the blocker, the person or role and action needed, how to verify and report completion, and where to resume.
